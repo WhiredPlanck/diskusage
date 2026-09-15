@@ -31,6 +31,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.FileUriExposedException;
 import android.os.Handler;
+import android.os.StrictMode;
 import android.provider.Settings;
 import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
@@ -285,14 +286,25 @@ public class DiskUsage extends LoadableActivity {
     if (file.isDirectory()) {
       // Go on with default file manager
       // Shoud this be optional?
+      // Do not use the content:// uri from our FileProvider here: file managers
+      // cannot list a directory through a content uri and fail with
+      // "java.lang.UnsupportedOperationException" (seen with Material Files,
+      // ContentFileSystemProvider.newDirectoryStream). Send the real
+      // filesystem path instead. Since targetSdk >= 24, a file:// uri sent to
+      // another app triggers FileUriExposedException through the default
+      // StrictMode VmPolicy, so temporarily disable it around startActivity().
       intent = new Intent(Intent.ACTION_VIEW);
       intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-      intent.setDataAndType(uri, "inode/directory");
+      intent.setDataAndType(Uri.fromFile(file), "inode/directory");
 
+      StrictMode.VmPolicy oldVmPolicy = StrictMode.getVmPolicy();
+      StrictMode.setVmPolicy(StrictMode.VmPolicy.LAX);
       try {
         startActivity(intent);
         return;
       } catch (ActivityNotFoundException ignored) {
+      } finally {
+        StrictMode.setVmPolicy(oldVmPolicy);
       }
 
       intent = new Intent("org.openintents.action.VIEW_DIRECTORY");
